@@ -2,4 +2,3 @@
 /.sdk/
 /runs/
 .DS_Store
-/apps/*/src/bitmaps.gen.rs

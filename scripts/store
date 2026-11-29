@@ -163,6 +163,7 @@ def build(name):
     meta = listing(name)[0]
     if not (SDK / "pyproject.toml").is_file():
         raise ValueError("the SDK checkout is missing: run `make sdk`")
+    wp2apps(APPS / name, module="wp2apps.bitmaps")
     env = dict(os.environ)
     svg = APPS / name / "icon.svg"
     if svg.exists():

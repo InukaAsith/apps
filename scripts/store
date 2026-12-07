@@ -126,7 +126,7 @@ def released():
 
 
 # ponytail: more gone at once smells like a broken checkout, not a cleanup; raise it by hand for a real one
-MAX_PRUNE = 3
+MAX_PRUNE = 1
 
 
 def removed():

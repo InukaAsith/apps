@@ -8,6 +8,8 @@ which fetches the pinned SDK first and puts llvm-objcopy on PATH.
   scripts/store released          apps whose version is above the store's, or that it hasn't got: what a push to
                                   main publishes (STORE_URL, STORE_PUBLISH_TOKEN), so a release a failed run
                                   missed goes out with the next one
+  scripts/store prune [--dry-run] delete from the store the apps apps/ no longer has (at most MAX_PRUNE at once;
+                                  STORE_URL, STORE_PUBLISH_TOKEN; --dry-run: report, delete nothing)
   scripts/store check [NAME...]   validate the listings (all without NAME)
   scripts/store build NAME...     check, then build target/<name>.wp2app with the pinned wp2-apps tooling;
                                   icon.svg -> target/<name>-icon.png, the store's icon; widget-icons/*.svg ->
@@ -107,15 +109,33 @@ def only_dropped_published(base, name, files):
     return old == tomllib.loads((APPS / name / "store.toml").read_text())
 
 
-def released():
-    """The apps a push to main publishes: the store hasn't got them, or has a lower version."""
-    out = subprocess.run(["curl", "--silent", "--show-error", "--fail-with-body", "--retry", "2", "--header", "@-",
-                          f"{os.environ['STORE_URL'].rstrip('/')}/api/store/versions"],
+def api(method, path, ok=True):
+    """JSON from the store's `path` (STORE_URL, STORE_PUBLISH_TOKEN); raises ValueError."""
+    out = subprocess.run(["curl", "--silent", "--show-error", "--fail-with-body", "--retry", "2", "--request", method,
+                          "--header", "@-", f"{os.environ['STORE_URL'].rstrip('/')}{path}"],
                          input=f"Authorization: Bearer {os.environ['STORE_PUBLISH_TOKEN']}\n", capture_output=True, text=True)
     if out.returncode:
-        raise ValueError(f"the store's versions: {out.stdout or out.stderr}")
-    store = json.loads(out.stdout)
+        raise ValueError(f"{method} {path}: {out.stdout or out.stderr}")
+    return json.loads(out.stdout)
+
+
+def released():
+    """The apps a push to main publishes: the store hasn't got them, or has a lower version."""
+    store = api("GET", "/api/store/versions")
     return [a for a in apps() if a not in store or version(listing(a)[0]["version"]) > version(store[a])]
+
+
+# ponytail: more gone at once smells like a broken checkout, not a cleanup; raise it by hand for a real one
+MAX_PRUNE = 3
+
+
+def removed():
+    """The apps the store has and apps/ doesn't."""
+    gone = sorted(set(api("GET", "/api/store/versions")) - set(apps()))
+    if len(gone) > MAX_PRUNE:
+        raise ValueError(f"{len(gone)} apps gone from apps/ at once ({' '.join(gone)}), over {MAX_PRUNE}: "
+                         "delete them in the store's admin, or raise MAX_PRUNE")
+    return gone
 
 
 def listing(name):
@@ -223,7 +243,7 @@ def publish(name, dry_run):
 
 
 def main(argv):
-    if not argv or argv[0] not in ("changed", "bumps", "released", "check", "build", "publish"):
+    if not argv or argv[0] not in ("changed", "bumps", "released", "prune", "check", "build", "publish"):
         raise SystemExit(__doc__)
     command, rest = argv[0], argv[1:]
     try:
@@ -231,6 +251,10 @@ def main(argv):
             print(" ".join(changed(rest[0])))
         elif command == "released":
             print(" ".join(released()))
+        elif command == "prune":
+            dry = "1" if "--dry-run" in rest else ""
+            for name in removed():
+                print(json.dumps(api("DELETE", f"/api/store/apps/{name}?dry={dry}")))
         elif command == "bumps":
             bumps(rest[0])
         elif command == "check":

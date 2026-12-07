@@ -121,3 +121,17 @@ jobs:
           STORE_URL: ${{ vars.STORE_URL }}
           STORE_PUBLISH_TOKEN: ${{ secrets.STORE_PUBLISH_TOKEN }}
         run: scripts/store publish $APPS $DRY_RUN
+
+  # an app taken out of apps/ leaves the store too (the dispatch's dry run applies)
+  prune:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Delete the apps apps/ no longer has
+        env:
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+          STORE_URL: ${{ vars.STORE_URL }}
+          STORE_PUBLISH_TOKEN: ${{ secrets.STORE_PUBLISH_TOKEN }}
+        run: scripts/store prune $DRY_RUN
